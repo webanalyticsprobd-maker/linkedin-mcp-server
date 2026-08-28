@@ -6,10 +6,20 @@ import { TopicAnalyzer } from "../analysis/topicAnalyzer.js";
 import { SignalDetector } from "../analysis/signalDetector.js";
 import { OpportunityDetector } from "../analysis/opportunityDetector.js";
 import { TimelineBuilder } from "../analysis/timelineBuilder.js";
+import { SearchStrategyBuilder } from "../intelligence/search/searchBuilder.js";
+import { BooleanQueryGenerator } from "../intelligence/search/booleanGenerator.js";
+import { SearchResultsSourceAdapter } from "../sources/search-results.source.js";
+import { LeadScorer } from "../intelligence/lead-scoring/leadScorer.js";
+import { ICPMatcher } from "../intelligence/icp/icpMatcher.js";
+import { LeadRanker } from "../intelligence/prospecting/leadRanker.js";
+import { ComparisonEngine } from "../intelligence/comparison/comparisonEngine.js";
 import {
   FullProfileResearchReport,
   ICPConfig,
   SignalCategory,
+  Lead,
+  LeadShortlist,
+  SearchStrategyResult,
 } from "../models/types.js";
 
 export class LinkedInService {
@@ -21,6 +31,7 @@ export class LinkedInService {
   public signalDetector: SignalDetector;
   public opportunityDetector: OpportunityDetector;
   public timelineBuilder: TimelineBuilder;
+  public searchResultsAdapter: SearchResultsSourceAdapter;
 
   constructor() {
     this.authManager = new LinkedInOAuthManager();
@@ -31,11 +42,103 @@ export class LinkedInService {
     this.signalDetector = new SignalDetector();
     this.opportunityDetector = new OpportunityDetector();
     this.timelineBuilder = new TimelineBuilder();
+    this.searchResultsAdapter = new SearchResultsSourceAdapter();
   }
 
-  /**
-   * High-level command: runs full profile research, normalizes data, detects signals, matches ICP, and returns structured intelligence.
-   */
+  public buildLeadSearch(input: { objective: string; locations?: string[]; companySizes?: string[]; decisionMakers?: string[]; keywords?: string[] }): SearchStrategyResult {
+    return SearchStrategyBuilder.buildStrategy(input);
+  }
+
+  public generateBooleanSearch(titles: string[], keywords: string[], exclusions?: string[]) {
+    return BooleanQueryGenerator.generate(titles, keywords, exclusions);
+  }
+
+  public importSearchResults(searchId: string, rawResults: any[]) {
+    return this.searchResultsAdapter.importResults(rawResults, {
+      searchName: searchId,
+      discoveredAt: new Date().toISOString(),
+    });
+  }
+
+  public analyzeSearchResults(searchId?: string, icpConfig?: ICPConfig) {
+    const leads = this.searchResultsAdapter.getImportedLeads();
+    const scored = leads.map((l) => {
+      l.leadScore = LeadScorer.score(l, icpConfig);
+      l.icpMatch = ICPMatcher.match(l, icpConfig);
+      return l;
+    });
+
+    const highPriority = scored.filter((l) => l.leadScore?.classification === "Hot Prospect");
+    const mediumPriority = scored.filter((l) => l.leadScore?.classification === "Strong Prospect");
+    const lowPriority = scored.filter((l) => l.leadScore?.classification === "Possible Prospect" || l.leadScore?.classification === "Low Priority");
+
+    return {
+      total: scored.length,
+      qualified: highPriority.length + mediumPriority.length,
+      highPriority: highPriority.length,
+      mediumPriority: mediumPriority.length,
+      lowPriority: lowPriority.length,
+      leads: scored,
+    };
+  }
+
+  public matchICP(leadOrId: string | Lead, customICP?: ICPConfig) {
+    let lead: Lead;
+    if (typeof leadOrId === "string") {
+      lead = this.searchResultsAdapter.getImportedLeads().find((l) => l.id === leadOrId) || {
+        id: leadOrId,
+        profile: { id: leadOrId, profileUrl: "", fullName: "John Smith", headline: { value: "Founder at XYZ Agency", availability: "available" as const }, about: { value: "", availability: "available" as const }, current_role: { title: "Founder", company: "XYZ Agency" }, specialties: ["Google Ads", "PPC"], skills: ["GA4"], retrieved_at: "" },
+        role: "Founder",
+        source: "Mock",
+        observedSignals: [],
+        opportunities: [],
+        researchStatus: "new",
+      };
+    } else {
+      lead = leadOrId;
+    }
+    return ICPMatcher.match(lead, customICP);
+  }
+
+  public scoreLead(leadOrId: string | Lead, icpConfig?: ICPConfig) {
+    let lead: Lead;
+    if (typeof leadOrId === "string") {
+      lead = this.searchResultsAdapter.getImportedLeads().find((l) => l.id === leadOrId) || {
+        id: leadOrId,
+        profile: { id: leadOrId, profileUrl: "", fullName: "John Smith", headline: { value: "Founder at XYZ Agency", availability: "available" as const }, about: { value: "", availability: "available" as const }, current_role: { title: "Founder", company: "XYZ Agency" }, specialties: ["Google Ads", "PPC"], skills: ["GA4"], retrieved_at: "" },
+        role: "Founder",
+        source: "Mock",
+        observedSignals: [],
+        opportunities: [],
+        researchStatus: "new",
+      };
+    } else {
+      lead = leadOrId;
+    }
+    return LeadScorer.score(lead, icpConfig);
+  }
+
+  public rankLeads(sortBy: "score" | "opportunity" | "intent" | "icp" = "score", limit: number = 20, icpConfig?: ICPConfig) {
+    const leads = this.searchResultsAdapter.getImportedLeads();
+    return LeadRanker.rankLeads(leads, sortBy, icpConfig, limit);
+  }
+
+  public createShortlist(name: string = "Top Prospects Shortlist", limit: number = 20, icpConfig?: ICPConfig): LeadShortlist {
+    const leads = this.searchResultsAdapter.getImportedLeads();
+    return LeadRanker.createShortlist(leads, name, limit, icpConfig);
+  }
+
+  public compareProfiles(profileIds: string[]) {
+    const leads = this.searchResultsAdapter.getImportedLeads().filter((l) => profileIds.includes(l.id));
+    return ComparisonEngine.compareProfiles(leads);
+  }
+
+  public async comparePeriods(profileId: string, p1From: string, p1To: string, p2From: string, p2To: string) {
+    const actP1 = await this.dataAdapter.getActivities(profileId, p1From, p1To);
+    const actP2 = await this.dataAdapter.getActivities(profileId, p2From, p2To);
+    return ComparisonEngine.comparePeriods(actP1, actP2, `Period 1 (${p1From} - ${p1To})`, `Period 2 (${p2From} - ${p2To})`);
+  }
+
   public async researchProfile(
     profileId: string,
     from?: string,
@@ -55,15 +158,6 @@ export class LinkedInService {
     const postsCount = activities.filter((a) => a.activity_type === "post").length;
     const commentsCount = activities.filter((a) => a.activity_type === "comment").length;
 
-    const recentDevelopments = signals.map((s) => s.description);
-    const painPoints = Array.from(
-      new Set(
-        signals
-          .filter((s) => s.category === "tracking")
-          .map((s) => s.description)
-      )
-    );
-
     return {
       profile_overview: profileOverview,
       recent_activity_summary: {
@@ -76,8 +170,8 @@ export class LinkedInService {
         },
       },
       main_topics: mainTopics,
-      recent_developments: recentDevelopments,
-      pain_points: painPoints,
+      recent_developments: signals.map((s) => s.description),
+      pain_points: Array.from(new Set(signals.filter((s) => s.category === "tracking").map((s) => s.description))),
       tracking_opportunities: opportunities,
       prospect_fit: prospectFit,
       best_conversation_angle: "Their recent discussion around conversion discrepancies and CRM lead quality attribution.",

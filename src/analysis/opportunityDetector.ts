@@ -1,9 +1,6 @@
 import { ActivityItem, TrackingOpportunity } from "../models/types.js";
 
 export class OpportunityDetector {
-  /**
-   * Scans activity to discover specific tracking and analytics opportunities.
-   */
   public findOpportunities(activities: ActivityItem[]): TrackingOpportunity[] {
     const opportunities: TrackingOpportunity[] = [];
 
@@ -16,10 +13,13 @@ export class OpportunityDetector {
           id: `opp-${index + 1}`,
           title: "GA4 & Google Ads Conversion Deduplication & Audit",
           category: "GA4",
-          evidence: `Post from ${date} discusses conversion discrepancies between GA4 and Google Ads.`,
-          potential_problem: "Google Ads may be double-counting conversions or experiencing attribution drift against GA4 metrics.",
-          potential_service: "GA4 / Google Ads Conversion Audit & GTM Deduplication Setup",
+          priority: "high",
+          evidence: [`Post from ${date} discusses conversion discrepancies between GA4 and Google Ads.`],
+          problemHypothesis: "Google Ads may be double-counting conversions or experiencing attribution drift against GA4 metrics.",
+          recommendedService: "GA4 / Google Ads Conversion Audit & GTM Deduplication Setup",
+          verificationNeeded: ["Confirm GTM container access", "Check GA4 property configuration"],
           date_detected: date,
+          confidence: 0.92,
         });
       }
 
@@ -28,10 +28,13 @@ export class OpportunityDetector {
           id: `opp-${index + 2}`,
           title: "Google Ads Offline Conversion Tracking (OCT)",
           category: "Google Ads Offline Conversions",
-          evidence: `Discussion from ${date} regarding CRM lead quality and Smart Bidding optimizing for raw leads.`,
-          potential_problem: "Google Ads Smart Bidding algorithms are optimizing for un-qualified form fills rather than closed-won deals.",
-          potential_service: "Google Ads Offline Conversion Import (OCT) via Zapier/Make or Webhooks",
+          priority: "high",
+          evidence: [`Discussion from ${date} regarding CRM lead quality and Smart Bidding optimizing for raw leads.`],
+          problemHypothesis: "Google Ads Smart Bidding algorithms are optimizing for un-qualified form fills rather than closed-won deals.",
+          recommendedService: "Google Ads Offline Conversion Import (OCT) via Zapier/Make or Webhooks",
+          verificationNeeded: ["Confirm CRM being used", "Check whether GCLID is captured"],
           date_detected: date,
+          confidence: 0.89,
         });
       }
 
@@ -40,10 +43,13 @@ export class OpportunityDetector {
           id: `opp-${index + 3}`,
           title: "Server-Side GTM & Meta CAPI Implementation",
           category: "Meta CAPI",
-          evidence: `Activity on ${date} mentions testing server-side tracking and Meta CAPI.`,
-          potential_problem: "Browser ad blockers and iOS 14+ restrictions are reducing Meta Ads conversion match rates.",
-          potential_service: "Server-Side GTM Container Provisioning & Meta CAPI Setup",
+          priority: "medium",
+          evidence: [`Activity on ${date} mentions testing server-side tracking and Meta CAPI.`],
+          problemHypothesis: "Browser ad blockers and iOS 14+ restrictions are reducing Meta Ads conversion match rates.",
+          recommendedService: "Server-Side GTM Container Provisioning & Meta CAPI Setup",
+          verificationNeeded: ["Confirm cloud server-side infrastructure", "Verify Meta Pixel ID"],
           date_detected: date,
+          confidence: 0.88,
         });
       }
     });
