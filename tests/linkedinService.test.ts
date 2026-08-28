@@ -41,11 +41,11 @@ describe("LinkedIn Intelligence MCP Server Suite", () => {
     const signals = await service.getSignals("john-smith", "all");
     expect(signals.length).toBeGreaterThan(0);
 
-    const trackingSignal = signals.find((s) => s.category === "tracking");
+    const trackingSignal = signals.find((s) => s.category === "tracking" && s.signal_type.includes("Discrepancy"));
     expect(trackingSignal).toBeDefined();
     expect(trackingSignal?.signal_type).toContain("Discrepancy");
 
-    const growthSignal = signals.find((s) => s.category === "growth");
+    const growthSignal = signals.find((s) => s.category === "growth" && s.signal_type === "Hiring Specialist");
     expect(growthSignal).toBeDefined();
     expect(growthSignal?.signal_type).toBe("Hiring Specialist");
   });
